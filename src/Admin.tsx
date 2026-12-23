@@ -8,7 +8,7 @@ type Platform = { id: string; name: string }
 const shownLogin = (l: string) => l.replace('@numero.issoufservice.app', '')
 
 export default function Admin() {
-  const [tab, setTab] = useState<'stats' | 'comptes' | 'nouvel agent' | 'categories'>('stats')
+  const [tab, setTab] = useState<'stats' | 'comptes' | 'nouvel agent' | 'categories' | 'mots de passe'>('stats')
   const [stats, setStats] = useState<Record<string, number>>({})
   const [users, setUsers] = useState<User[]>([])
   const [platforms, setPlatforms] = useState<Platform[]>([])
@@ -40,9 +40,10 @@ export default function Admin() {
         {tab === 'comptes' && <Users users={users} platforms={platforms} onDone={load} setInfo={setInfo} />}
         {tab === 'nouvel agent' && <NewAgent platforms={platforms} onDone={load} setInfo={setInfo} />}
         {tab === 'categories' && <Categories platforms={platforms} onDone={load} setInfo={setInfo} />}
+        {tab === 'mots de passe' && <Passwords users={users} setInfo={setInfo} />}
       </main>
       <nav>
-        {(['stats', 'comptes', 'nouvel agent', 'categories'] as const).map(t => (
+        {(['stats', 'comptes', 'nouvel agent', 'categories', 'mots de passe'] as const).map(t => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setInfo(''); setTab(t) }}>{t.toUpperCase()}</button>
         ))}
       </nav>
@@ -92,6 +93,41 @@ function UserEditor({ user, platforms, onDone, setInfo }: Common & { user: User 
     <button className="danger" onClick={() => window.confirm(user.is_active ? 'Désactiver ce compte ?' : 'Réactiver ce compte ?') && run('admin_set_active', { target: user.id, active: !user.is_active }, 'Compte mis à jour')}>
       {user.is_active ? 'Désactiver le compte' : 'Réactiver le compte'}</button>
   </div>
+}
+
+function Passwords({ users, setInfo }: { users: User[]; setInfo: (s: string) => void }) {
+  const [q, setQ] = useState('')
+  const [user, setUser] = useState<User | null>(null)
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const shown = users.filter(u => u.role !== 'admin' && `${u.full_name} ${shownLogin(u.login)}`.toLowerCase().includes(q.toLowerCase()))
+
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!user || !window.confirm(`Changer le mot de passe de ${user.full_name} (${shownLogin(user.login)}) ?`)) return
+    setBusy(true); setInfo('')
+    const { error } = await supabase.functions.invoke('admin-mot-de-passe', { body: { target: user.id, password } })
+    if (error) {
+      const detail = await (error as { context?: Response }).context?.json?.().catch(() => null)
+      setInfo(detail?.error ?? error.message)
+    } else { setInfo('Mot de passe modifié.'); setUser(null); setPassword('') }
+    setBusy(false)
+  }
+
+  if (user) return <form className="auth" onSubmit={submit}>
+    <p><b>{user.full_name}</b> · {shownLogin(user.login)} · {user.role}</p>
+    <input placeholder="Nouveau mot de passe provisoire" autoCapitalize="none" minLength={6} value={password} onChange={e => setPassword(e.target.value)} required />
+    <button disabled={busy}>Changer le mot de passe</button>
+    <button type="button" className="link" onClick={() => { setUser(null); setPassword('') }}>Annuler</button>
+  </form>
+
+  return <>
+    <p>Urgence uniquement. Vérifiez que la demande vient bien de la personne. Chaque changement est enregistré.</p>
+    <input placeholder="Rechercher un nom ou un numéro" value={q} onChange={e => setQ(e.target.value)} />
+    {shown.map(u => <button key={u.id} className="row" onClick={() => { setInfo(''); setUser(u) }}>
+      <b>{u.full_name || 'Sans nom'}</b><small>{shownLogin(u.login)} · {u.role}</small>
+    </button>)}
+  </>
 }
 
 function NewAgent({ platforms, onDone, setInfo }: Common) {

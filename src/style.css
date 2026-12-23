@@ -28,3 +28,4 @@ select { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #cc
 input[type=checkbox] { width: auto; }
 button.danger { background: #b00020; }
 nav button { padding: 12px 4px; }
+nav button { font-size: .72rem; min-width: 0; }
