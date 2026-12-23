@@ -38,3 +38,50 @@ textarea { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #
 .status p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .status small { color: #777; }
 .status small button { padding: 6px 10px; margin-left: 8px; }
+
+/* Identité ISSOUF SERVICE */
+body { background: #F6F8F6; color: #1f2933; }
+button { border-radius: 12px; background: #1f8a3b; font-weight: 600; }
+input, select, textarea { border-radius: 12px; background: #fff; }
+.logo { display: block; width: 100%; max-width: 300px; margin: 8px auto 12px; }
+.auth { background: #fff; }
+form.auth:has(.logo) { min-height: 100dvh; }
+header { display: flex; align-items: center; gap: 10px; background: #fff; color: #0b3d91; border-bottom: 3px solid #1f8a3b; font-weight: 800; }
+header img { width: 34px; height: 34px; }
+header em { color: #1f8a3b; font-style: normal; }
+header button { background: none; color: #0b3d91; padding: 4px 8px; }
+.grow { flex: 1; min-width: 0; }
+nav { background: #fff; }
+nav button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 0; font-size: .66rem; }
+nav button.on { color: #1f8a3b; border-bottom-color: #1f8a3b; }
+h3 { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 8px; font-size: 1rem; }
+h3 button.link { padding: 4px; }
+button.link, label.link { color: #0b3d91; }
+.hero { display: flex; flex-direction: column; gap: 8px; padding: 18px; border-radius: 20px; color: #fff; background: linear-gradient(135deg, #0b3d91, #075E54); }
+.hero h2 { margin: 0 0 6px; }
+.hero button { background: #cdf26b; color: #14361f; }
+button.soft, .hero button.soft { background: #e3f1ea; color: #075E54; }
+.item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border-bottom: 1px solid #e8ece9; }
+.card { background: #fff; border: 1px solid #e4e9e5; border-radius: 16px; margin-bottom: 8px; }
+.item span:not(.avatar), .item .grow { display: flex; flex-direction: column; text-align: left; }
+.item button.plain.grow { flex-direction: row; align-items: center; gap: 10px; }
+button.plain { background: none; color: inherit; padding: 0; font-weight: 400; border-radius: 0; }
+button.item.plain { padding: 10px; }
+.item small { color: #6b7780; }
+.item small.ok { color: #1f8a3b; }
+b.missed { color: #b00020; }
+.avatar { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; object-fit: cover; background: #0b3d91; color: #fff; font-weight: 700; }
+.photo { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+button.round { flex-shrink: 0; width: 42px; height: 42px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #e3f1ea; color: #075E54; }
+.search { margin-bottom: 10px; }
+.news { display: flex; flex-direction: column; gap: 4px; width: 100%; padding: 12px; text-align: left; color: inherit; font-weight: 400; }
+.news img { width: 100%; max-height: 220px; object-fit: cover; border-radius: 10px; }
+.news small { color: #6b7780; }
+.call { position: fixed; inset: 0; z-index: 10; background: #06231f; color: #fff; display: flex; flex-direction: column; justify-content: space-between; }
+.call .remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.call .sound { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.call .local { position: absolute; right: 12px; top: calc(12px + env(safe-area-inset-top)); width: 30%; max-width: 160px; border-radius: 12px; }
+.call .who { position: relative; text-align: center; padding-top: 25vh; text-shadow: 0 1px 4px #000; }
+.call .controls { position: relative; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; padding: 24px 12px calc(32px + env(safe-area-inset-bottom)); }
+.call button.off { background: #fff; color: #06231f; }
+.toast { position: fixed; left: 12px; right: 12px; bottom: 80px; z-index: 11; background: #fff; border: 1px solid #b00020; border-radius: 12px; padding: 12px; }

@@ -7,9 +7,13 @@ import ChatView, { Chat } from './Chat'
 import Statuses from './Statuses'
 import NewClient from './NewClient'
 import { time } from './time'
+import Accueil, { AgentCard, useAgents, OpenChat } from './Home'
+import { useCalls, CallHistory, StartCall } from './Calls'
+import Avatar from './Avatar'
+import Icon from './Icon'
+import { shrink, safeName } from './files'
 
-type Profile = { id: string; full_name: string; role: 'client' | 'agent' | 'admin'; is_active: boolean }
-type Agent = { user_id: string; agent_number: string; is_available: boolean; profiles: { full_name: string }; platforms: { name: string } | null }
+type Profile = { id: string; full_name: string; avatar_path: string | null; role: 'client' | 'agent' | 'admin'; is_active: boolean }
 type Conv = { id: string; other: Profile | undefined; last: string | null }
 
 
@@ -69,7 +73,7 @@ function Auth() {
 
   return (
     <form className="auth" onSubmit={submit}>
-      <h1>ISSOUF SERVICE APK</h1>
+      <img className="logo" src="./logo.png" alt="ISSOUF SERVICE, rapide, fiable et sécurisé" />
       {signup && <input placeholder="Nom complet" value={name} maxLength={80} onChange={e => setName(e.target.value)} required />}
       <input placeholder="Numéro de téléphone ou e-mail" value={login} autoCapitalize="none" onChange={e => setLogin(e.target.value)} required />
       <input type={show ? 'text' : 'password'} placeholder="Mot de passe" autoCapitalize="none" minLength={6} value={password} onChange={e => setPassword(e.target.value)} required />
@@ -109,42 +113,46 @@ function useDelivery(userId: string) {
 
 function Home({ userId }: { userId: string }) {
   useDelivery(userId)
-  const [tab, setTab] = useState<'messages' | 'agents' | 'statuts' | 'profil'>('messages')
+  const [tab, setTab] = useState<'accueil' | 'messages' | 'agents' | 'statuts' | 'appels' | 'profil'>('accueil')
+  const calls = useCalls(userId)
   const [me, setMe] = useState<Profile | null>(null)
   const [chat, setChat] = useState<Chat | null>(null)
   const [error, setError] = useState('')
 
   const loadMe = useCallback(async () => {
-    const { data, error } = await supabase.from('profiles').select('id,full_name,role,is_active').eq('id', userId).single()
+    const { data, error } = await supabase.from('profiles').select('id,full_name,avatar_path,role,is_active').eq('id', userId).single()
     if (error) setError(error.message); else setMe(data as Profile)
   }, [userId])
   useEffect(() => { loadMe() }, [loadMe])
 
   async function open(other: string, name: string) {
     const { data, error } = await supabase.rpc('start_conversation', { other })
-    if (error) setError(error.message); else { setError(''); setChat({ id: data as string, name }) }
+    if (error) setError(error.message); else { setError(''); setChat({ id: data as string, name, peerId: other }) }
   }
 
   if (!me) return <p className="center">{error || 'Chargement…'}</p>
   if (!me.is_active) return <div className="center"><p>Compte désactivé.</p><button onClick={() => supabase.auth.signOut()}>Se déconnecter</button></div>
   if (me.role === 'admin') return <Admin />
-  if (chat) return <ChatView chat={chat} userId={userId} onBack={() => setChat(null)} />
+  if (chat) return <><ChatView chat={chat} userId={userId} onBack={() => setChat(null)} onCall={calls.start} />{calls.view}</>
 
   return (
     <div className="screen">
-      <header>ISSOUF SERVICE APK</header>
+      <header><img src="./icon.png" alt="" /><span>ISSOUF <em>SERVICE</em></span></header>
       <main>
         {error && <p role="alert">{error}</p>}
+        {tab === 'accueil' && <Accueil userId={userId} name={me.full_name} onOpen={open} onCall={calls.start} go={setTab} />}
+        {tab === 'appels' && <CallHistory userId={userId} onCall={calls.start} />}
         {tab === 'messages' && <Conversations userId={userId} onOpen={setChat} />}
-        {tab === 'agents' && <Agents userId={userId} onOpen={open} />}
+        {tab === 'agents' && <Agents userId={userId} onOpen={open} onCall={calls.start} />}
         {tab === 'statuts' && <Statuses userId={userId} />}
         {tab === 'profil' && <ProfileView me={me} onSaved={loadMe} />}
       </main>
       <nav>
-        {(['messages', 'agents', 'statuts', 'profil'] as const).map(t => (
-          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t.toUpperCase()}</button>
+        {(['accueil', 'messages', 'agents', 'statuts', 'appels', 'profil'] as const).map(t => (
+          <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}><Icon name={t} />{t[0].toUpperCase() + t.slice(1)}</button>
         ))}
       </nav>
+      {calls.view}
     </div>
   )
 }
@@ -156,7 +164,7 @@ function Conversations({ userId, onOpen }: { userId: string; onOpen: (c: Chat) =
     const { data } = await supabase.from('conversations').select('id,user_a,user_b,last_message_at').order('last_message_at', { ascending: false, nullsFirst: false })
     const rows = data ?? []
     const ids = rows.map(r => (r.user_a === userId ? r.user_b : r.user_a))
-    const { data: people } = await supabase.from('profiles').select('id,full_name,role,is_active').in('id', ids)
+    const { data: people } = await supabase.from('profiles').select('id,full_name,avatar_path,role,is_active').in('id', ids)
     setList(rows.map((r, i) => ({ id: r.id, last: r.last_message_at, other: (people as Profile[] | null)?.find(p => p.id === ids[i]) })))
   }, [userId])
 
@@ -169,33 +177,25 @@ function Conversations({ userId, onOpen }: { userId: string; onOpen: (c: Chat) =
   if (!list) return <p>Chargement…</p>
   if (!list.length) return <p>Aucune conversation. Ouvrez l'onglet Agents pour commencer.</p>
   return <>{list.map(c => (
-    <button key={c.id} className="row" onClick={() => onOpen({ id: c.id, name: c.other?.full_name || 'Utilisateur' })}>
-      <b>{c.other?.full_name || 'Utilisateur'}</b>
-      <small>{c.other?.role === 'agent' ? 'Agent' : 'Client'}{c.last ? ' · ' + time(c.last) : ''}</small>
+    <button key={c.id} className="item plain" onClick={() => onOpen({ id: c.id, name: c.other?.full_name || 'Utilisateur', peerId: c.other?.id })}>
+      <Avatar name={c.other?.full_name || '?'} path={c.other?.avatar_path} />
+      <span>
+        <b>{c.other?.full_name || 'Utilisateur'}</b>
+        <small>{c.other?.role === 'agent' ? 'Agent' : 'Client'}{c.last ? ' · ' + time(c.last) : ''}</small>
+      </span>
     </button>
   ))}</>
 }
 
-function Agents({ userId, onOpen }: { userId: string; onOpen: (id: string, name: string) => void }) {
-  const [agents, setAgents] = useState<Agent[] | null>(null)
+function Agents({ userId, onOpen, onCall }: { userId: string; onOpen: OpenChat; onCall: StartCall }) {
+  const agents = useAgents(userId)
   const [q, setQ] = useState('')
-
-  useEffect(() => {
-    supabase.from('agents').select('user_id,agent_number,is_available,profiles(full_name),platforms(name)')
-      .then(({ data }) => setAgents((data ?? []) as unknown as Agent[]))
-  }, [])
-
   if (!agents) return <p>Chargement…</p>
-  const shown = agents.filter(a => a.user_id !== userId && `${a.profiles?.full_name} ${a.agent_number}`.toLowerCase().includes(q.toLowerCase()))
+  const shown = agents.filter(a => `${a.profiles.full_name} ${a.agent_number}`.toLowerCase().includes(q.toLowerCase()))
   return <>
-    <input placeholder="Rechercher un agent" value={q} onChange={e => setQ(e.target.value)} />
+    <input className="search" placeholder="Rechercher un agent" value={q} onChange={e => setQ(e.target.value)} />
     {!shown.length && <p>Aucun agent.</p>}
-    {shown.map(a => (
-      <button key={a.user_id} className="row" onClick={() => onOpen(a.user_id, a.profiles.full_name)}>
-        <b>{a.profiles?.full_name}</b>
-        <small>{a.agent_number} · {a.platforms?.name ?? 'Sans catégorie'} · {a.is_available ? 'Disponible' : 'Indisponible'}</small>
-      </button>
-    ))}
+    {shown.map(a => <AgentCard key={a.user_id} agent={a} onOpen={onOpen} onCall={onCall} />)}
   </>
 }
 
@@ -219,7 +219,19 @@ function ProfileView({ me, onSaved }: { me: Profile; onSaved: () => void }) {
     if (error) setInfo(error.message); else setAvailable(!available)
   }
 
+  async function photo(file: File | undefined) {
+    if (!file) return
+    const small = await shrink(file)
+    const path = `${me.id}/${safeName(small.name)}`
+    const up = await supabase.storage.from('avatars').upload(path, small, { contentType: small.type })
+    const res = up.error ? up : await supabase.from('profiles').update({ avatar_path: path }).eq('id', me.id)
+    setInfo(res.error ? res.error.message : 'Photo enregistrée')
+    if (!res.error) onSaved()
+  }
+
   return <div className="auth">
+    <div className="photo"><Avatar name={me.full_name || '?'} path={me.avatar_path} size={96} />
+      <label className="link">Changer ma photo<input type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={e => photo(e.target.files?.[0])} /></label></div>
     <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
     <button onClick={save}>Enregistrer</button>
     {me.role === 'agent' && <button onClick={toggle}>{available ? 'Disponible (toucher pour changer)' : 'Indisponible (toucher pour changer)'}</button>}

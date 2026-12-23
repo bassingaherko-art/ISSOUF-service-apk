@@ -2,8 +2,10 @@ import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from
 import { supabase } from './supabase'
 import { shrink, safeName, signedUrls } from './files'
 import { time } from './time'
+import Icon from './Icon'
+import type { StartCall } from './Calls'
 
-export type Chat = { id: string; name: string }
+export type Chat = { id: string; name: string; peerId?: string }
 type Attachment = { storage_path: string; file_name: string }
 type Msg = { id: string; sender_id: string; kind: string; body: string | null; created_at: string; message_attachments: Attachment[] }
 
@@ -14,7 +16,7 @@ function Ticks({ at, delivered, read }: { at: string; delivered: string | null; 
   return <span className="ticks" aria-label="Envoyé">✓</span>
 }
 
-export default function ChatView({ chat, userId, onBack }: { chat: Chat; userId: string; onBack: () => void }) {
+export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat; userId: string; onBack: () => void; onCall: StartCall }) {
   const [msgs, setMsgs] = useState<Msg[]>([])
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [text, setText] = useState('')
@@ -140,7 +142,13 @@ export default function ChatView({ chat, userId, onBack }: { chat: Chat; userId:
 
   return (
     <div className="screen">
-      <header><button onClick={onBack}>←</button> {chat.name}</header>
+      <header>
+        <button onClick={onBack} aria-label="Retour">←</button><span className="grow">{chat.name}</span>
+        {chat.peerId && <>
+          <button onClick={() => onCall(chat.peerId!, chat.name, 'audio')} aria-label="Appel audio"><Icon name="appels" /></button>
+          <button onClick={() => onCall(chat.peerId!, chat.name, 'video')} aria-label="Appel vidéo"><Icon name="video" /></button>
+        </>}
+      </header>
       <main className="chat">
         {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')}>{content(m)}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
         <div ref={end} />
