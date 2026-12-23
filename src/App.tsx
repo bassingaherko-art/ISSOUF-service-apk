@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, FUNCTIONS_KEY } from './supabase'
 import { toEmail, PHONE_DOMAIN } from './phone'
 import Admin from './Admin'
+import ChangePassword from './Password'
 
 type Profile = { id: string; full_name: string; role: 'client' | 'agent' | 'admin'; is_active: boolean }
 type Agent = { user_id: string; agent_number: string; is_available: boolean; profiles: { full_name: string }; platforms: { name: string } | null }
@@ -42,6 +43,7 @@ function Auth() {
   const [password, setPassword] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
+  const [show, setShow] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -69,7 +71,8 @@ function Auth() {
       <h1>ISSOUF SERVICE APK</h1>
       {signup && <input placeholder="Nom complet" value={name} maxLength={80} onChange={e => setName(e.target.value)} required />}
       <input placeholder="Numéro de téléphone ou e-mail" value={login} autoCapitalize="none" onChange={e => setLogin(e.target.value)} required />
-      <input type="password" placeholder="Mot de passe" minLength={6} value={password} onChange={e => setPassword(e.target.value)} required />
+      <input type={show ? 'text' : 'password'} placeholder="Mot de passe" autoCapitalize="none" minLength={6} value={password} onChange={e => setPassword(e.target.value)} required />
+      <label><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} /> Afficher le mot de passe</label>
       <button disabled={busy}>{signup ? 'Créer mon compte' : 'Se connecter'}</button>
       <button type="button" className="link" onClick={() => setSignup(!signup)}>{signup ? "J'ai déjà un compte" : 'Créer un compte'}</button>
       {info && <p role="alert">{info}</p>}
@@ -225,6 +228,7 @@ function ProfileView({ me, onSaved }: { me: Profile; onSaved: () => void }) {
     <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
     <button onClick={save}>Enregistrer</button>
     {me.role === 'agent' && <button onClick={toggle}>{available ? 'Disponible (toucher pour changer)' : 'Indisponible (toucher pour changer)'}</button>}
+    <ChangePassword />
     <button className="link" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>
     {info && <p>{info}</p>}
   </div>

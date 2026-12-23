@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import { toEmail } from './phone'
+import ChangePassword from './Password'
 
 type User = { id: string; full_name: string; login: string; role: 'client' | 'agent' | 'admin'; is_active: boolean; agent_number: string | null; platform_id: string | null; can_publish: boolean }
 type Platform = { id: string; name: string }
@@ -33,6 +34,7 @@ export default function Admin() {
         {info && <p role="alert">{info}</p>}
         {tab === 'stats' && <>
           {Object.entries(stats).map(([k, v]) => <p key={k} className="row"><b>{v}</b><small>{k}</small></p>)}
+          <ChangePassword />
           <button className="link" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>
         </>}
         {tab === 'comptes' && <Users users={users} platforms={platforms} onDone={load} setInfo={setInfo} />}
