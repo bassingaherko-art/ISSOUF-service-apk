@@ -78,5 +78,11 @@ export default function Accueil({ userId, name, onOpen, onCall, go }: { userId: 
         <small>{time(n.created_at)}</small>
       </button>
     ))}
+    <h3>Besoin d'aide ? Appelez-nous</h3>
+    {['71077111', '44000063', '55555696'].map(n => (
+      <a key={n} className="item card helpline" href={`tel:+226${n}`}>
+        <Icon name="appels" /><b>{n.replace(/(\d{2})(?=\d)/g, '$1 ')}</b><span>Appeler</span>
+      </a>
+    ))}
   </>
 }

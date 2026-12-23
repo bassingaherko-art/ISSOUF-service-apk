@@ -153,7 +153,7 @@ function Home({ userId }: { userId: string }) {
         {error && <p role="alert">{error}</p>}
         {tab === 'accueil' && <Accueil userId={userId} name={me.full_name} onOpen={open} onCall={calls.start} go={setTab} />}
         {tab === 'appels' && <CallHistory userId={userId} onCall={calls.start} />}
-        {tab === 'messages' && <Conversations userId={userId} list={conversations.list} reload={conversations.load} onOpen={setChat} />}
+        {tab === 'messages' && <Conversations userId={userId} isAgent={me.role === 'agent'} list={conversations.list} reload={conversations.load} onOpen={setChat} />}
         {tab === 'agents' && <Agents userId={userId} onOpen={open} onCall={calls.start} />}
         {tab === 'statuts' && <Statuses userId={userId} />}
         {tab === 'profil' && <ProfileView me={me} onSaved={loadMe} />}

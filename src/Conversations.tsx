@@ -36,7 +36,7 @@ function preview(c: Conv, userId: string) {
   return (c.last_sender === userId ? 'Vous : ' : `${c.full_name.split(' ')[0] || 'Contact'} : `) + text
 }
 
-export default function Conversations({ userId, list, reload, onOpen }: { userId: string; list: Conv[] | null; reload: () => void; onOpen: (c: Chat) => void }) {
+export default function Conversations({ userId, isAgent, list, reload, onOpen }: { isAgent: boolean; userId: string; list: Conv[] | null; reload: () => void; onOpen: (c: Chat) => void }) {
   const [error, setError] = useState('')
 
   async function remove(c: Conv) {
@@ -59,7 +59,7 @@ export default function Conversations({ userId, list, reload, onOpen }: { userId
             <span className="line"><span className="last">{preview(c, userId)}</span>{c.unread > 0 && <em className="badge">{c.unread}</em>}</span>
           </span>
         </button>
-        <button className="plain bin" onClick={() => remove(c)} aria-label="Supprimer la discussion">🗑</button>
+        {isAgent && <button className="plain bin" onClick={() => remove(c)} aria-label="Supprimer la discussion">🗑</button>}
       </div>
     ))}
   </>

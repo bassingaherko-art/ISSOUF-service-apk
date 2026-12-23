@@ -3,6 +3,7 @@ import { supabase } from './supabase'
 import { shrink, safeName, signedUrls } from './files'
 import { time } from './time'
 import Icon from './Icon'
+import Avatar from './Avatar'
 import type { StartCall } from './Calls'
 
 export type Chat = { id: string; name: string; peerId?: string }
@@ -27,6 +28,25 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
   const [emojis, setEmojis] = useState(false)
   const [isAgent, setIsAgent] = useState(false)
   const [selected, setSelected] = useState('')
+  const [menu, setMenu] = useState(false)
+  const [peer, setPeer] = useState<{ avatar_path: string | null; hasStatus: boolean }>({ avatar_path: null, hasStatus: false })
+
+  useEffect(() => {
+    const id = chat.peerId
+    if (!id) return
+    Promise.all([
+      supabase.from('profiles').select('avatar_path').eq('id', id).maybeSingle(),
+      supabase.from('statuses').select('id').eq('author_id', id).gt('expires_at', new Date().toISOString()).limit(1),
+    ]).then(([p, s]) => setPeer({ avatar_path: p.data?.avatar_path ?? null, hasStatus: !!s.data?.length }))
+  }, [chat.peerId])
+
+  async function removeChat() {
+    setMenu(false)
+    if (!window.confirm('Supprimer cette discussion de votre liste ?')) return
+    const now = new Date().toISOString()
+    const { error } = await supabase.from('conversation_members').update({ hidden_at: now, cleared_at: now, last_read_at: now }).eq('conversation_id', chat.id).eq('user_id', userId)
+    if (error) setError(error.message); else onBack()
+  }
   const pending = useRef<{ body: string; uid: string } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const cancelled = useRef(false)
@@ -165,12 +185,16 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
 
   return (
     <div className="screen">
-      <header>
-        <button onClick={onBack} aria-label="Retour">←</button><span className="grow">{chat.name}</span>
+      <header className="chathead">
+        <button onClick={onBack} aria-label="Retour">←</button>
+        <span className={peer.hasStatus ? 'ring on' : 'ring'}><Avatar name={chat.name} path={peer.avatar_path} size={40} /></span>
+        <span className="grow title">{chat.name}</span>
         {chat.peerId && <>
-          <button onClick={() => onCall(chat.peerId!, chat.name, 'audio')} aria-label="Appel audio"><Icon name="appels" /></button>
           <button onClick={() => onCall(chat.peerId!, chat.name, 'video')} aria-label="Appel vidéo"><Icon name="video" /></button>
+          <button onClick={() => onCall(chat.peerId!, chat.name, 'audio')} aria-label="Appel audio"><Icon name="appels" /></button>
         </>}
+        {isAgent && <button onClick={() => setMenu(!menu)} aria-label="Plus d'options">⋮</button>}
+        {menu && <div className="menu"><button className="plain" onClick={removeChat}>Supprimer la discussion</button></div>}
       </header>
       <main className="chat">
         {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')} onClick={() => isAgent && !m.deleted_at && setSelected(selected === m.id ? '' : m.id)}>{content(m)}{selected === m.id && !m.deleted_at && <button type="button" className="danger del" onClick={e => { e.stopPropagation(); remove(m.id) }}>Supprimer</button>}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
