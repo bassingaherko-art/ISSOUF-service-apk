@@ -1,1 +1,6 @@
-{ "appId": "bf.issoufservice.app", "appName": "ISSOUF SERVICE", "webDir": "dist" }
+{
+  "appId": "bf.issoufservice.app",
+  "appName": "ISSOUF SERVICE",
+  "webDir": "dist",
+  "server": { "url": "https://issouf-service-apk.netlify.app", "errorPath": "hors-ligne.html" }
+}
