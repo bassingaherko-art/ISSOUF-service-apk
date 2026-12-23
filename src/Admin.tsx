@@ -2,6 +2,8 @@ import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import ChangePassword from './Password'
 import NewClient from './NewClient'
+import Wallpaper from './Wallpaper'
+import { RecoveryEmail } from './Recovery'
 import Statuses from './Statuses'
 import { createAccount } from './api'
 
@@ -33,9 +35,12 @@ export default function Admin() {
     <div className="screen">
       <header>Administration</header>
       <main>
+        {tab === 'stats' && <Wallpaper name="stats" />}
+        {tab === 'statuts' && <Wallpaper name="statuts" />}
         {info && <p role="alert">{info}</p>}
         {tab === 'stats' && <>
           {Object.entries(stats).map(([k, v]) => <p key={k} className="row"><b>{v}</b><small>{k}</small></p>)}
+          <RecoveryEmail />
           <ChangePassword />
           <button className="link" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>
         </>}

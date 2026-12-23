@@ -11,6 +11,8 @@ import Accueil, { AgentCard, useAgents, OpenChat } from './Home'
 import { useCalls, CallHistory, StartCall } from './Calls'
 import Avatar from './Avatar'
 import Icon from './Icon'
+import Wallpaper from './Wallpaper'
+import { RecoveryEmail, Forgot } from './Recovery'
 import { shrink, safeName } from './files'
 
 type Profile = { id: string; full_name: string; avatar_path: string | null; role: 'client' | 'agent' | 'admin'; is_active: boolean }
@@ -49,6 +51,7 @@ function Auth() {
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
   const [show, setShow] = useState(false)
+  const [forgot, setForgot] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -71,6 +74,8 @@ function Auth() {
     setBusy(false)
   }
 
+  if (forgot) return <Forgot onBack={() => setForgot(false)} />
+
   return (
     <form className="auth" onSubmit={submit}>
       <img className="logo" src="./logo.png" alt="ISSOUF SERVICE, rapide, fiable et sécurisé" />
@@ -80,6 +85,7 @@ function Auth() {
       <label><input type="checkbox" checked={show} onChange={e => setShow(e.target.checked)} /> Afficher le mot de passe</label>
       <button disabled={busy}>{signup ? 'Créer mon compte' : 'Se connecter'}</button>
       <button type="button" className="link" onClick={() => setSignup(!signup)}>{signup ? "J'ai déjà un compte" : 'Créer un compte'}</button>
+      {!signup && <button type="button" className="link" onClick={() => setForgot(true)}>Mot de passe oublié ?</button>}
       {info && <p role="alert">{info}</p>}
     </form>
   )
@@ -139,6 +145,7 @@ function Home({ userId }: { userId: string }) {
     <div className="screen">
       <header><img src="./icon.png" alt="" /><span>ISSOUF <em>SERVICE</em></span></header>
       <main>
+        {(tab === 'agents' || tab === 'statuts' || tab === 'profil') && <Wallpaper name={tab} />}
         {error && <p role="alert">{error}</p>}
         {tab === 'accueil' && <Accueil userId={userId} name={me.full_name} onOpen={open} onCall={calls.start} go={setTab} />}
         {tab === 'appels' && <CallHistory userId={userId} onCall={calls.start} />}
@@ -236,6 +243,7 @@ function ProfileView({ me, onSaved }: { me: Profile; onSaved: () => void }) {
     <button onClick={save}>Enregistrer</button>
     {me.role === 'agent' && <button onClick={toggle}>{available ? 'Disponible (toucher pour changer)' : 'Indisponible (toucher pour changer)'}</button>}
     {me.role === 'agent' && <NewClient />}
+    <RecoveryEmail />
     <ChangePassword />
     <button className="link" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>
     {info && <p>{info}</p>}

@@ -23,6 +23,8 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [recording, setRecording] = useState(false)
+  const [draft, setDraft] = useState<{ file: File; kind: 'image' | 'document' | 'voice'; url: string } | null>(null)
+  const [emojis, setEmojis] = useState(false)
   const pending = useRef<{ body: string; uid: string } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const cancelled = useRef(false)
@@ -61,6 +63,10 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
   }, [chat.id, load, loadReceipt])
 
   useEffect(() => { end.current?.scrollIntoView() }, [msgs, urls])
+  useEffect(() => () => { if (draft) URL.revokeObjectURL(draft.url) }, [draft])
+
+  // Aperçu : rien n'est envoyé avant confirmation
+  const preview = (file: File, kind: 'image' | 'document' | 'voice') => { setError(''); setDraft({ file, kind, url: URL.createObjectURL(file) }) }
 
   // Marque comme lu seulement si la discussion est réellement à l'écran
   useEffect(() => {
@@ -97,7 +103,7 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
     const up = await supabase.storage.from('attachments').upload(path, file, { contentType: type })
     const res = up.error ? up : await supabase.rpc('send_file', { conv: chat.id, uid: crypto.randomUUID(), file_kind: kind, path, file_name: file.name, mime: type, size: file.size })
     if (res.error) setError('Envoi impossible : ' + res.error.message)
-    else await load()
+    else { setDraft(null); await load() }
     setBusy(false)
   }
 
@@ -106,7 +112,7 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
     e.target.value = ''
     if (!file) return
     const image = /^image\/(jpeg|png|webp|gif)$/.test(file.type)
-    sendFile(image ? await shrink(file) : file, image ? 'image' : 'document')
+    preview(image ? await shrink(file) : file, image ? 'image' : 'document')
   }
 
   async function toggleRecord() {
@@ -122,7 +128,7 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
         setRecording(false)
         if (cancelled.current) return
         const type = rec.mimeType.split(';')[0] || 'audio/webm'
-        sendFile(new File(parts, 'vocal.' + (type.includes('mp4') ? 'm4a' : 'webm'), { type }), 'voice')
+        preview(new File(parts, 'vocal.' + (type.includes('mp4') ? 'm4a' : 'webm'), { type }), 'voice')
       }
       recorder.current = rec
       rec.start()
@@ -154,14 +160,34 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
         <div ref={end} />
       </main>
       {error && <p role="alert">{error}</p>}
-      {recording && <p role="alert">Enregistrement… <button type="button" className="danger" onClick={() => { cancelled.current = true; recorder.current?.stop() }}>Annuler</button></p>}
-      <form className="composer" onSubmit={send}>
-        <label className="attach" aria-label="Joindre une photo ou un fichier">📎<input type="file" hidden disabled={busy} onChange={pick} /></label>
-        <input placeholder={busy ? 'Envoi…' : 'Message'} value={text} maxLength={4000} onChange={e => setText(e.target.value)} />
+      {draft && <div className="draft">
+        {draft.kind === 'image' && <img src={draft.url} alt="Aperçu" />}
+        {draft.kind === 'voice' && <audio controls src={draft.url} />}
+        {draft.kind === 'document' && <p>📄 {draft.file.name} ({Math.ceil(draft.file.size / 1024)} Ko)</p>}
+        <div>
+          <button type="button" className="danger" disabled={busy} onClick={() => setDraft(null)}>Supprimer</button>
+          <button type="button" disabled={busy} onClick={() => sendFile(draft.file, draft.kind)}>{busy ? 'Envoi…' : 'Envoyer'}</button>
+        </div>
+      </div>}
+      {emojis && !draft && <div className="emojis">
+        {['😀','😂','😊','😍','😎','🤔','😢','😡','👍','👎','🙏','👏','🤝','💪','❤️','🔥','✅','❌','💰','⚽','🎉','📞'].map(x =>
+          <button key={x} type="button" className="plain" onClick={() => setText(t => t + x)}>{x}</button>)}
+      </div>}
+      {!draft && <form className="composer" onSubmit={send}>
+        <div className="pill">
+          {recording
+            ? <><span className="rec">● Enregistrement…</span><button type="button" className="tool" onClick={() => { cancelled.current = true; recorder.current?.stop() }}>Annuler</button></>
+            : <>
+              <button type="button" className="tool" onClick={() => setEmojis(!emojis)} aria-label="Émojis"><Icon name="emoji" /></button>
+              <input placeholder={busy ? 'Envoi…' : 'Message'} value={text} maxLength={4000} onChange={e => setText(e.target.value)} />
+              <label className="tool" aria-label="Joindre un fichier"><Icon name="trombone" /><input type="file" hidden disabled={busy} onChange={pick} /></label>
+              {!text.trim() && <label className="tool" aria-label="Prendre une photo"><Icon name="photo" /><input type="file" hidden accept="image/*" capture="environment" disabled={busy} onChange={pick} /></label>}
+            </>}
+        </div>
         {text.trim()
-          ? <button disabled={busy}>Envoyer</button>
-          : <button type="button" disabled={busy} onClick={toggleRecord} aria-label="Message vocal">{recording ? 'Envoyer' : '🎤'}</button>}
-      </form>
+          ? <button className="fab" disabled={busy} aria-label="Envoyer"><Icon name="envoyer" /></button>
+          : <button type="button" className="fab" disabled={busy} onClick={toggleRecord} aria-label={recording ? 'Terminer et écouter' : 'Message vocal'}><Icon name={recording ? 'stop' : 'micro'} /></button>}
+      </form>}
     </div>
   )
 }
