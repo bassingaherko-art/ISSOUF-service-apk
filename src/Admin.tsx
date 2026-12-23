@@ -1,14 +1,16 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase'
-import { toEmail } from './phone'
 import ChangePassword from './Password'
+import NewClient from './NewClient'
+import Statuses from './Statuses'
+import { createAccount } from './api'
 
 type User = { id: string; full_name: string; login: string; role: 'client' | 'agent' | 'admin'; is_active: boolean; agent_number: string | null; platform_id: string | null; can_publish: boolean }
 type Platform = { id: string; name: string }
 const shownLogin = (l: string) => l.replace('@numero.issoufservice.app', '')
 
 export default function Admin() {
-  const [tab, setTab] = useState<'stats' | 'comptes' | 'nouvel agent' | 'categories' | 'mots de passe'>('stats')
+  const [tab, setTab] = useState<'stats' | 'comptes' | 'nouvel agent' | 'categories' | 'mots de passe' | 'statuts'>('stats')
   const [stats, setStats] = useState<Record<string, number>>({})
   const [users, setUsers] = useState<User[]>([])
   const [platforms, setPlatforms] = useState<Platform[]>([])
@@ -38,12 +40,13 @@ export default function Admin() {
           <button className="link" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>
         </>}
         {tab === 'comptes' && <Users users={users} platforms={platforms} onDone={load} setInfo={setInfo} />}
-        {tab === 'nouvel agent' && <NewAgent platforms={platforms} onDone={load} setInfo={setInfo} />}
+        {tab === 'nouvel agent' && <><NewAgent platforms={platforms} onDone={load} setInfo={setInfo} /><NewClient onDone={load} /></>}
+        {tab === 'statuts' && <Statuses userId="" admin />}
         {tab === 'categories' && <Categories platforms={platforms} onDone={load} setInfo={setInfo} />}
         {tab === 'mots de passe' && <Passwords users={users} setInfo={setInfo} />}
       </main>
       <nav>
-        {(['stats', 'comptes', 'nouvel agent', 'categories', 'mots de passe'] as const).map(t => (
+        {(['stats', 'comptes', 'nouvel agent', 'categories', 'mots de passe', 'statuts'] as const).map(t => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => { setInfo(''); setTab(t) }}>{t.toUpperCase()}</button>
         ))}
       </nav>
@@ -140,15 +143,11 @@ function NewAgent({ platforms, onDone, setInfo }: Common) {
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    const email = toEmail(phone)
-    if (!email || !email.endsWith('@numero.issoufservice.app')) return setInfo('Numéro invalide')
     setBusy(true); setInfo('')
-    const { data, error } = await supabase.functions.invoke('admin-creer-compte', { body: { phone: email.split('@')[0], password, full_name: name } })
-    if (error) {
-      const detail = await (error as { context?: Response }).context?.json?.().catch(() => null)
-      setInfo(detail?.error ?? error.message)
-    } else {
-      const res = await supabase.rpc('admin_set_agent', { target: data.id, num, platform: platform || null, publish: false })
+    const made = await createAccount(phone, password, name)
+    if (made.error) setInfo(made.error)
+    else {
+      const res = await supabase.rpc('admin_set_agent', { target: made.id, num, platform: platform || null, publish: false })
       setInfo(res.error ? 'Compte créé, mais non nommé agent : ' + res.error.message : 'Agent créé')
       if (!res.error) { setName(''); setPhone(''); setPassword(''); setNum('') }
       onDone()

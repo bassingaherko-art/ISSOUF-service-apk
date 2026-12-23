@@ -1,16 +1,17 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { FormEvent, useCallback, useEffect, useState } from 'react'
 import { supabase, FUNCTIONS_KEY } from './supabase'
 import { toEmail, PHONE_DOMAIN } from './phone'
 import Admin from './Admin'
 import ChangePassword from './Password'
+import ChatView, { Chat } from './Chat'
+import Statuses from './Statuses'
+import NewClient from './NewClient'
+import { time } from './time'
 
 type Profile = { id: string; full_name: string; role: 'client' | 'agent' | 'admin'; is_active: boolean }
 type Agent = { user_id: string; agent_number: string; is_available: boolean; profiles: { full_name: string }; platforms: { name: string } | null }
 type Conv = { id: string; other: Profile | undefined; last: string | null }
-type Msg = { id: string; sender_id: string; body: string; created_at: string }
-type Chat = { id: string; name: string }
 
-const time = (d: string) => new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 async function signupPhone(phone: string, password: string, full_name: string): Promise<string | null> {
   const { error } = await supabase.functions.invoke('signup-numero', {
@@ -106,16 +107,9 @@ function useDelivery(userId: string) {
   }, [userId])
 }
 
-function Ticks({ at, delivered, read }: { at: string; delivered: string | null; read: string | null }) {
-  const sent = Date.parse(at)
-  if (read && Date.parse(read) >= sent) return <span className="ticks read" aria-label="Lu">✓✓</span>
-  if (delivered && Date.parse(delivered) >= sent) return <span className="ticks" aria-label="Reçu">✓✓</span>
-  return <span className="ticks" aria-label="Envoyé">✓</span>
-}
-
 function Home({ userId }: { userId: string }) {
   useDelivery(userId)
-  const [tab, setTab] = useState<'messages' | 'agents' | 'profil'>('messages')
+  const [tab, setTab] = useState<'messages' | 'agents' | 'statuts' | 'profil'>('messages')
   const [me, setMe] = useState<Profile | null>(null)
   const [chat, setChat] = useState<Chat | null>(null)
   const [error, setError] = useState('')
@@ -143,10 +137,11 @@ function Home({ userId }: { userId: string }) {
         {error && <p role="alert">{error}</p>}
         {tab === 'messages' && <Conversations userId={userId} onOpen={setChat} />}
         {tab === 'agents' && <Agents userId={userId} onOpen={open} />}
+        {tab === 'statuts' && <Statuses userId={userId} />}
         {tab === 'profil' && <ProfileView me={me} onSaved={loadMe} />}
       </main>
       <nav>
-        {(['messages', 'agents', 'profil'] as const).map(t => (
+        {(['messages', 'agents', 'statuts', 'profil'] as const).map(t => (
           <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t.toUpperCase()}</button>
         ))}
       </nav>
@@ -228,89 +223,10 @@ function ProfileView({ me, onSaved }: { me: Profile; onSaved: () => void }) {
     <input value={name} maxLength={80} onChange={e => setName(e.target.value)} />
     <button onClick={save}>Enregistrer</button>
     {me.role === 'agent' && <button onClick={toggle}>{available ? 'Disponible (toucher pour changer)' : 'Indisponible (toucher pour changer)'}</button>}
+    {me.role === 'agent' && <NewClient />}
     <ChangePassword />
     <button className="link" onClick={() => supabase.auth.signOut()}>Se déconnecter</button>
     {info && <p>{info}</p>}
   </div>
 }
 
-function ChatView({ chat, userId, onBack }: { chat: Chat; userId: string; onBack: () => void }) {
-  const [msgs, setMsgs] = useState<Msg[]>([])
-  const [text, setText] = useState('')
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const pending = useRef<{ body: string; uid: string } | null>(null)
-  const end = useRef<HTMLDivElement>(null)
-  const [receipt, setReceipt] = useState<{ last_delivered_at: string | null; last_read_at: string | null }>({ last_delivered_at: null, last_read_at: null })
-
-  const loadReceipt = useCallback(async () => {
-    const { data } = await supabase.from('conversation_members').select('last_delivered_at,last_read_at')
-      .eq('conversation_id', chat.id).neq('user_id', userId).maybeSingle()
-    if (data) setReceipt(data)
-  }, [chat.id, userId])
-
-  useEffect(() => {
-    const ch = supabase.channel('receipt-' + chat.id)
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${chat.id}` }, loadReceipt)
-      .subscribe(status => { if (status === 'SUBSCRIBED') loadReceipt() })
-    return () => { supabase.removeChannel(ch) }
-  }, [chat.id, loadReceipt])
-
-  // Marque comme lu seulement si la discussion est réellement à l'écran
-  useEffect(() => {
-    const mark = () => {
-      const last = [...msgs].reverse().find(m => m.sender_id !== userId)
-      if (!last || document.visibilityState !== 'visible') return
-      supabase.from('conversation_members').update({ last_read_at: last.created_at, last_delivered_at: last.created_at })
-        .eq('conversation_id', chat.id).eq('user_id', userId).then(() => {})
-    }
-    mark()
-    document.addEventListener('visibilitychange', mark)
-    return () => document.removeEventListener('visibilitychange', mark)
-  }, [msgs, chat.id, userId])
-
-  const load = useCallback(async () => {
-    const { data, error } = await supabase.from('messages').select('id,sender_id,body,created_at')
-      .eq('conversation_id', chat.id).order('created_at', { ascending: false }).limit(100)
-    if (error) setError(error.message); else setMsgs((data as Msg[]).reverse())
-  }, [chat.id])
-
-  useEffect(() => {
-    const ch = supabase.channel('chat-' + chat.id)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${chat.id}` }, load)
-      .subscribe(status => { if (status === 'SUBSCRIBED') load() })
-    load()
-    window.addEventListener('online', load)
-    return () => { window.removeEventListener('online', load); supabase.removeChannel(ch) }
-  }, [chat.id, load])
-
-  useEffect(() => { end.current?.scrollIntoView() }, [msgs])
-
-  async function send(e: FormEvent) {
-    e.preventDefault()
-    const body = text.trim()
-    if (!body || busy) return
-    setBusy(true)
-    // Même identifiant en cas de nouvel essai : évite les doublons
-    if (pending.current?.body !== body) pending.current = { body, uid: crypto.randomUUID() }
-    const { error } = await supabase.from('messages').insert({ conversation_id: chat.id, sender_id: userId, client_uid: pending.current.uid, body })
-    if (error && error.code !== '23505') setError('Message non envoyé. Réessayez. (' + error.message + ')')
-    else { pending.current = null; setText(''); setError(''); load() }
-    setBusy(false)
-  }
-
-  return (
-    <div className="screen">
-      <header><button onClick={onBack}>←</button> {chat.name}</header>
-      <main className="chat">
-        {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')}>{m.body}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
-        <div ref={end} />
-      </main>
-      {error && <p role="alert">{error}</p>}
-      <form className="composer" onSubmit={send}>
-        <input placeholder="Message" value={text} maxLength={4000} onChange={e => setText(e.target.value)} />
-        <button disabled={busy}>Envoyer</button>
-      </form>
-    </div>
-  )
-}

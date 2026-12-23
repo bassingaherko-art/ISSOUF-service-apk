@@ -1,0 +1,159 @@
+import { ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { supabase } from './supabase'
+import { shrink, safeName, signedUrls } from './files'
+import { time } from './time'
+
+export type Chat = { id: string; name: string }
+type Attachment = { storage_path: string; file_name: string }
+type Msg = { id: string; sender_id: string; kind: string; body: string | null; created_at: string; message_attachments: Attachment[] }
+
+function Ticks({ at, delivered, read }: { at: string; delivered: string | null; read: string | null }) {
+  const sent = Date.parse(at)
+  if (read && Date.parse(read) >= sent) return <span className="ticks read" aria-label="Lu">✓✓</span>
+  if (delivered && Date.parse(delivered) >= sent) return <span className="ticks" aria-label="Reçu">✓✓</span>
+  return <span className="ticks" aria-label="Envoyé">✓</span>
+}
+
+export default function ChatView({ chat, userId, onBack }: { chat: Chat; userId: string; onBack: () => void }) {
+  const [msgs, setMsgs] = useState<Msg[]>([])
+  const [urls, setUrls] = useState<Record<string, string>>({})
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const pending = useRef<{ body: string; uid: string } | null>(null)
+  const recorder = useRef<MediaRecorder | null>(null)
+  const cancelled = useRef(false)
+  const end = useRef<HTMLDivElement>(null)
+  const [receipt, setReceipt] = useState<{ last_delivered_at: string | null; last_read_at: string | null }>({ last_delivered_at: null, last_read_at: null })
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase.from('messages').select('id,sender_id,kind,body,created_at,message_attachments(storage_path,file_name)')
+      .eq('conversation_id', chat.id).order('created_at', { ascending: false }).limit(100)
+    if (error) return setError(error.message)
+    const list = (data as unknown as Msg[]).reverse()
+    setMsgs(list)
+    const fresh = await signedUrls('attachments', list.flatMap(m => m.message_attachments.map(a => a.storage_path)))
+    // Conserve les liens déjà chargés pour ne pas couper un vocal en cours d'écoute
+    setUrls(old => ({ ...fresh, ...old }))
+  }, [chat.id])
+
+  const loadReceipt = useCallback(async () => {
+    const { data } = await supabase.from('conversation_members').select('last_delivered_at,last_read_at')
+      .eq('conversation_id', chat.id).neq('user_id', userId).maybeSingle()
+    if (data) setReceipt(data)
+  }, [chat.id, userId])
+
+  useEffect(() => {
+    const ch = supabase.channel('chat-' + chat.id)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${chat.id}` }, load)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${chat.id}` }, loadReceipt)
+      .subscribe(status => { if (status === 'SUBSCRIBED') { load(); loadReceipt() } })
+    load()
+    window.addEventListener('online', load)
+    return () => {
+      window.removeEventListener('online', load)
+      supabase.removeChannel(ch)
+      if (recorder.current?.state === 'recording') { cancelled.current = true; recorder.current.stop() }
+    }
+  }, [chat.id, load, loadReceipt])
+
+  useEffect(() => { end.current?.scrollIntoView() }, [msgs, urls])
+
+  // Marque comme lu seulement si la discussion est réellement à l'écran
+  useEffect(() => {
+    const mark = () => {
+      const last = [...msgs].reverse().find(m => m.sender_id !== userId)
+      if (!last || document.visibilityState !== 'visible') return
+      supabase.from('conversation_members').update({ last_read_at: last.created_at, last_delivered_at: last.created_at })
+        .eq('conversation_id', chat.id).eq('user_id', userId).then(() => {})
+    }
+    mark()
+    document.addEventListener('visibilitychange', mark)
+    return () => document.removeEventListener('visibilitychange', mark)
+  }, [msgs, chat.id, userId])
+
+  async function send(e: FormEvent) {
+    e.preventDefault()
+    const body = text.trim()
+    if (!body || busy) return
+    setBusy(true)
+    // Même identifiant en cas de nouvel essai : évite les doublons
+    if (pending.current?.body !== body) pending.current = { body, uid: crypto.randomUUID() }
+    const { error } = await supabase.from('messages').insert({ conversation_id: chat.id, sender_id: userId, client_uid: pending.current.uid, body })
+    if (error && error.code !== '23505') setError('Message non envoyé. Réessayez. (' + error.message + ')')
+    else { pending.current = null; setText(''); setError(''); load() }
+    setBusy(false)
+  }
+
+  async function sendFile(file: File, kind: 'image' | 'document' | 'voice') {
+    if (file.size > 10 * 1024 * 1024) return setError('Fichier trop gros (10 Mo maximum).')
+    if (!file.size) return setError('Fichier vide.')
+    setBusy(true); setError('')
+    const path = `${chat.id}/${safeName(file.name)}`
+    const type = file.type.split(';')[0] || 'application/octet-stream'
+    const up = await supabase.storage.from('attachments').upload(path, file, { contentType: type })
+    const res = up.error ? up : await supabase.rpc('send_file', { conv: chat.id, uid: crypto.randomUUID(), file_kind: kind, path, file_name: file.name, mime: type, size: file.size })
+    if (res.error) setError('Envoi impossible : ' + res.error.message)
+    else await load()
+    setBusy(false)
+  }
+
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    const image = /^image\/(jpeg|png|webp|gif)$/.test(file.type)
+    sendFile(image ? await shrink(file) : file, image ? 'image' : 'document')
+  }
+
+  async function toggleRecord() {
+    if (recording) return recorder.current?.stop()
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const rec = new MediaRecorder(stream)
+      const parts: Blob[] = []
+      cancelled.current = false
+      rec.ondataavailable = e => parts.push(e.data)
+      rec.onstop = () => {
+        stream.getTracks().forEach(t => t.stop())
+        setRecording(false)
+        if (cancelled.current) return
+        const type = rec.mimeType.split(';')[0] || 'audio/webm'
+        sendFile(new File(parts, 'vocal.' + (type.includes('mp4') ? 'm4a' : 'webm'), { type }), 'voice')
+      }
+      recorder.current = rec
+      rec.start()
+      setRecording(true); setError('')
+    } catch { setError('Micro indisponible. Autorisez le micro pour l\'application.') }
+  }
+
+  function content(m: Msg) {
+    const a = m.message_attachments[0]
+    if (!a) return m.body
+    const url = urls[a.storage_path]
+    if (!url) return 'Chargement du fichier…'
+    if (m.kind === 'image') return <a href={url} target="_blank" rel="noreferrer"><img src={url} alt={a.file_name} /></a>
+    if (m.kind === 'voice') return <audio controls preload="metadata" src={url} />
+    return <a href={url} target="_blank" rel="noreferrer">📄 {a.file_name}</a>
+  }
+
+  return (
+    <div className="screen">
+      <header><button onClick={onBack}>←</button> {chat.name}</header>
+      <main className="chat">
+        {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')}>{content(m)}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
+        <div ref={end} />
+      </main>
+      {error && <p role="alert">{error}</p>}
+      {recording && <p role="alert">Enregistrement… <button type="button" className="danger" onClick={() => { cancelled.current = true; recorder.current?.stop() }}>Annuler</button></p>}
+      <form className="composer" onSubmit={send}>
+        <label className="attach" aria-label="Joindre une photo ou un fichier">📎<input type="file" hidden disabled={busy} onChange={pick} /></label>
+        <input placeholder={busy ? 'Envoi…' : 'Message'} value={text} maxLength={4000} onChange={e => setText(e.target.value)} />
+        {text.trim()
+          ? <button disabled={busy}>Envoyer</button>
+          : <button type="button" disabled={busy} onClick={toggleRecord} aria-label="Message vocal">{recording ? 'Envoyer' : '🎤'}</button>}
+      </form>
+    </div>
+  )
+}
