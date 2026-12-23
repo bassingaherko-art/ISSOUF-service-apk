@@ -93,24 +93,18 @@ function Auth() {
 }
 
 // Accusé de réception : l'application du destinataire est ouverte et a reçu les messages
-async function markDelivered(userId: string) {
-  const { data } = await supabase.from('conversations').select('id,last_message_at').not('last_message_at', 'is', null)
-  for (const c of data ?? []) {
-    await supabase.from('conversation_members').update({ last_delivered_at: c.last_message_at })
-      .eq('conversation_id', c.id).eq('user_id', userId)
-      .or(`last_delivered_at.is.null,last_delivered_at.lt."${c.last_message_at}"`)
-  }
-}
-
 function useDelivery(userId: string) {
   useEffect(() => {
-    const run = () => { markDelivered(userId) }
+    // Regroupe les arrivées rapprochées en une seule requête
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const run = () => { clearTimeout(timer); timer = setTimeout(() => { supabase.rpc('mark_delivered').then(() => {}) }, 800) }
     const ch = supabase.channel('delivery')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, run)
       .subscribe(status => { if (status === 'SUBSCRIBED') run() })
     window.addEventListener('online', run)
     document.addEventListener('visibilitychange', run)
     return () => {
+      clearTimeout(timer)
       window.removeEventListener('online', run)
       document.removeEventListener('visibilitychange', run)
       supabase.removeChannel(ch)

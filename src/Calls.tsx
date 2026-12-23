@@ -112,8 +112,17 @@ export function useCalls(userId: string) {
     const ch = supabase.channel('calls-' + userId)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'calls' }, p => handle((p.new as Row).id))
       .subscribe(s => { if (s === 'SUBSCRIBED') check() })
-    const poll = setInterval(check, 5000)
-    return () => { clearInterval(poll); supabase.removeChannel(ch) }
+    // Le temps réel prévient des appels ; la vérification de secours est rapide seulement pendant un appel
+    let ticks = 0
+    const poll = setInterval(() => { ticks++; if (ref.current || (ticks % 6 === 0 && document.visibilityState === 'visible')) check() }, 5000)
+    const resume = () => { if (document.visibilityState === 'visible') check() }
+    document.addEventListener('visibilitychange', resume)
+    window.addEventListener('online', resume)
+    return () => {
+      clearInterval(poll); supabase.removeChannel(ch)
+      document.removeEventListener('visibilitychange', resume)
+      window.removeEventListener('online', resume)
+    }
   }, [userId, cleanup])
 
   // Sans réponse après 45 secondes

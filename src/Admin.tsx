@@ -10,6 +10,18 @@ import { createAccount } from './api'
 type User = { id: string; full_name: string; login: string; role: 'client' | 'agent' | 'admin'; is_active: boolean; agent_number: string | null; platform_id: string | null; can_publish: boolean }
 type Platform = { id: string; name: string }
 const shownLogin = (l: string) => l.replace('@numero.issoufservice.app', '')
+const SHOWN = 100
+
+// Le serveur renvoie 1000 lignes au maximum : on lit page par page
+async function allUsers() {
+  const data: User[] = []
+  for (let from = 0; ; from += 1000) {
+    const res = await supabase.rpc('admin_list_users').range(from, from + 999)
+    if (res.error) return { data, error: res.error }
+    data.push(...(res.data as User[]))
+    if (res.data.length < 1000) return { data, error: null }
+  }
+}
 
 export default function Admin() {
   const [tab, setTab] = useState<'stats' | 'comptes' | 'nouvel agent' | 'categories' | 'mots de passe' | 'statuts'>('stats')
@@ -20,7 +32,7 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     const [s, u, p] = await Promise.all([
-      supabase.rpc('admin_stats'), supabase.rpc('admin_list_users'),
+      supabase.rpc('admin_stats'), allUsers(),
       supabase.from('platforms').select('id,name').order('name'),
     ])
     const error = s.error || u.error || p.error
@@ -67,7 +79,8 @@ function Users({ users, platforms, onDone, setInfo }: Common & { users: User[] }
   const shown = users.filter(u => `${u.full_name} ${shownLogin(u.login)}`.toLowerCase().includes(q.toLowerCase()))
   return <>
     <input placeholder="Rechercher un nom ou un numéro" value={q} onChange={e => setQ(e.target.value)} />
-    {shown.map(u => <div key={u.id}>
+    {shown.length > SHOWN && <p>{shown.length} comptes : {SHOWN} affichés. Utilisez la recherche.</p>}
+    {shown.slice(0, SHOWN).map(u => <div key={u.id}>
       <button className="row" onClick={() => setOpen(open === u.id ? null : u.id)}>
         <b>{u.full_name || 'Sans nom'}</b>
         <small>{shownLogin(u.login)} · {u.role}{u.agent_number ? ' ' + u.agent_number : ''}{u.is_active ? '' : ' · désactivé'}</small>
@@ -132,7 +145,8 @@ function Passwords({ users, setInfo }: { users: User[]; setInfo: (s: string) => 
   return <>
     <p>Urgence uniquement. Vérifiez que la demande vient bien de la personne. Chaque changement est enregistré.</p>
     <input placeholder="Rechercher un nom ou un numéro" value={q} onChange={e => setQ(e.target.value)} />
-    {shown.map(u => <button key={u.id} className="row" onClick={() => { setInfo(''); setUser(u) }}>
+    {shown.length > SHOWN && <p>{shown.length} comptes : {SHOWN} affichés. Utilisez la recherche.</p>}
+    {shown.slice(0, SHOWN).map(u => <button key={u.id} className="row" onClick={() => { setInfo(''); setUser(u) }}>
       <b>{u.full_name || 'Sans nom'}</b><small>{shownLogin(u.login)} · {u.role}</small>
     </button>)}
   </>
