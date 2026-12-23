@@ -22,3 +22,5 @@ nav button.on { color: #075E54; font-weight: 700; border-bottom: 3px solid #075E
 .bubble small { display: block; color: #888; font-size: .7rem; text-align: right; }
 .composer { display: flex; gap: 8px; padding: 8px; }
 [role=alert] { color: #b00020; padding: 0 12px; }
+.ticks { margin-left: 4px; letter-spacing: -3px; padding-right: 3px; }
+.ticks.read { color: #34B7F1; }

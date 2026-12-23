@@ -86,7 +86,41 @@ function Auth() {
   )
 }
 
+// Accusé de réception : l'application du destinataire est ouverte et a reçu les messages
+async function markDelivered(userId: string) {
+  const { data } = await supabase.from('conversations').select('id,last_message_at').not('last_message_at', 'is', null)
+  for (const c of data ?? []) {
+    await supabase.from('conversation_members').update({ last_delivered_at: c.last_message_at })
+      .eq('conversation_id', c.id).eq('user_id', userId)
+      .or(`last_delivered_at.is.null,last_delivered_at.lt."${c.last_message_at}"`)
+  }
+}
+
+function useDelivery(userId: string) {
+  useEffect(() => {
+    const run = () => { markDelivered(userId) }
+    const ch = supabase.channel('delivery')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, run)
+      .subscribe(status => { if (status === 'SUBSCRIBED') run() })
+    window.addEventListener('online', run)
+    document.addEventListener('visibilitychange', run)
+    return () => {
+      window.removeEventListener('online', run)
+      document.removeEventListener('visibilitychange', run)
+      supabase.removeChannel(ch)
+    }
+  }, [userId])
+}
+
+function Ticks({ at, delivered, read }: { at: string; delivered: string | null; read: string | null }) {
+  const sent = Date.parse(at)
+  if (read && Date.parse(read) >= sent) return <span className="ticks read" aria-label="Lu">✓✓</span>
+  if (delivered && Date.parse(delivered) >= sent) return <span className="ticks" aria-label="Reçu">✓✓</span>
+  return <span className="ticks" aria-label="Envoyé">✓</span>
+}
+
 function Home({ userId }: { userId: string }) {
+  useDelivery(userId)
   const [tab, setTab] = useState<'messages' | 'agents' | 'profil'>('messages')
   const [me, setMe] = useState<Profile | null>(null)
   const [chat, setChat] = useState<Chat | null>(null)
@@ -211,6 +245,33 @@ function ChatView({ chat, userId, onBack }: { chat: Chat; userId: string; onBack
   const [busy, setBusy] = useState(false)
   const pending = useRef<{ body: string; uid: string } | null>(null)
   const end = useRef<HTMLDivElement>(null)
+  const [receipt, setReceipt] = useState<{ last_delivered_at: string | null; last_read_at: string | null }>({ last_delivered_at: null, last_read_at: null })
+
+  const loadReceipt = useCallback(async () => {
+    const { data } = await supabase.from('conversation_members').select('last_delivered_at,last_read_at')
+      .eq('conversation_id', chat.id).neq('user_id', userId).maybeSingle()
+    if (data) setReceipt(data)
+  }, [chat.id, userId])
+
+  useEffect(() => {
+    const ch = supabase.channel('receipt-' + chat.id)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${chat.id}` }, loadReceipt)
+      .subscribe(status => { if (status === 'SUBSCRIBED') loadReceipt() })
+    return () => { supabase.removeChannel(ch) }
+  }, [chat.id, loadReceipt])
+
+  // Marque comme lu seulement si la discussion est réellement à l'écran
+  useEffect(() => {
+    const mark = () => {
+      const last = [...msgs].reverse().find(m => m.sender_id !== userId)
+      if (!last || document.visibilityState !== 'visible') return
+      supabase.from('conversation_members').update({ last_read_at: last.created_at, last_delivered_at: last.created_at })
+        .eq('conversation_id', chat.id).eq('user_id', userId).then(() => {})
+    }
+    mark()
+    document.addEventListener('visibilitychange', mark)
+    return () => document.removeEventListener('visibilitychange', mark)
+  }, [msgs, chat.id, userId])
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.from('messages').select('id,sender_id,body,created_at')
@@ -246,7 +307,7 @@ function ChatView({ chat, userId, onBack }: { chat: Chat; userId: string; onBack
     <div className="screen">
       <header><button onClick={onBack}>←</button> {chat.name}</header>
       <main className="chat">
-        {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')}>{m.body}<small>{time(m.created_at)}</small></div>)}
+        {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')}>{m.body}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
         <div ref={end} />
       </main>
       {error && <p role="alert">{error}</p>}
