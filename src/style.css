@@ -24,3 +24,7 @@ nav button.on { color: #075E54; font-weight: 700; border-bottom: 3px solid #075E
 [role=alert] { color: #b00020; padding: 0 12px; }
 .ticks { margin-left: 4px; letter-spacing: -3px; padding-right: 3px; }
 .ticks.read { color: #34B7F1; }
+select { font: inherit; padding: 12px; border-radius: 8px; border: 1px solid #ccc; background: #fff; }
+input[type=checkbox] { width: auto; }
+button.danger { background: #b00020; }
+nav button { padding: 12px 4px; }

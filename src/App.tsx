@@ -1,5 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, FUNCTIONS_KEY } from './supabase'
+import { toEmail, PHONE_DOMAIN } from './phone'
+import Admin from './Admin'
 
 type Profile = { id: string; full_name: string; role: 'client' | 'agent' | 'admin'; is_active: boolean }
 type Agent = { user_id: string; agent_number: string; is_available: boolean; profiles: { full_name: string }; platforms: { name: string } | null }
@@ -8,17 +10,6 @@ type Msg = { id: string; sender_id: string; body: string; created_at: string }
 type Chat = { id: string; name: string }
 
 const time = (d: string) => new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-
-// Sans SMS : le numéro devient un identifiant interne (non vérifié)
-const PHONE_DOMAIN = '@numero.issoufservice.app'
-function toEmail(value: string): string | null {
-  const v = value.trim()
-  if (v.includes('@')) return v.toLowerCase()
-  let d = v.replace(/[\s.\-()]/g, '').replace(/^\+/, '').replace(/^00/, '')
-  if (!/^\d{8,15}$/.test(d)) return null
-  if (d.length === 8) d = '226' + d
-  return d + PHONE_DOMAIN
-}
 
 async function signupPhone(phone: string, password: string, full_name: string): Promise<string | null> {
   const { error } = await supabase.functions.invoke('signup-numero', {
@@ -139,6 +130,7 @@ function Home({ userId }: { userId: string }) {
 
   if (!me) return <p className="center">{error || 'Chargement…'}</p>
   if (!me.is_active) return <div className="center"><p>Compte désactivé.</p><button onClick={() => supabase.auth.signOut()}>Se déconnecter</button></div>
+  if (me.role === 'admin') return <Admin />
   if (chat) return <ChatView chat={chat} userId={userId} onBack={() => setChat(null)} />
 
   return (
