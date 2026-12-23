@@ -9,6 +9,17 @@ type Chat = { id: string; name: string }
 
 const time = (d: string) => new Date(d).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
+// Sans SMS : le numéro devient un identifiant interne (non vérifié)
+const PHONE_DOMAIN = '@numero.issoufservice.app'
+function toEmail(value: string): string | null {
+  const v = value.trim()
+  if (v.includes('@')) return v.toLowerCase()
+  let d = v.replace(/[\s.\-()]/g, '').replace(/^\+/, '').replace(/^00/, '')
+  if (!/^\d{8,15}$/.test(d)) return null
+  if (d.length === 8) d = '226' + d
+  return d + PHONE_DOMAIN
+}
+
 export default function App() {
   const [userId, setUserId] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -26,13 +37,15 @@ export default function App() {
 function Auth() {
   const [signup, setSignup] = useState(false)
   const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [info, setInfo] = useState('')
   const [busy, setBusy] = useState(false)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
+    const email = toEmail(login)
+    if (!email) { setInfo('Saisissez un numéro (8 chiffres ou avec indicatif) ou un e-mail.'); return }
     setBusy(true); setInfo('')
     const { data, error } = signup
       ? await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim() } } })
@@ -46,7 +59,7 @@ function Auth() {
     <form className="auth" onSubmit={submit}>
       <h1>ISSOUF SERVICE APK</h1>
       {signup && <input placeholder="Nom complet" value={name} maxLength={80} onChange={e => setName(e.target.value)} required />}
-      <input type="email" placeholder="E-mail" value={email} onChange={e => setEmail(e.target.value)} required />
+      <input placeholder="Numéro de téléphone ou e-mail" value={login} autoCapitalize="none" onChange={e => setLogin(e.target.value)} required />
       <input type="password" placeholder="Mot de passe" minLength={6} value={password} onChange={e => setPassword(e.target.value)} required />
       <button disabled={busy}>{signup ? 'Créer mon compte' : 'Se connecter'}</button>
       <button type="button" className="link" onClick={() => setSignup(!signup)}>{signup ? "J'ai déjà un compte" : 'Créer un compte'}</button>
