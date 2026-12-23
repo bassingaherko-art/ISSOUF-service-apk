@@ -6,6 +6,8 @@ on:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -17,7 +19,10 @@ jobs:
           java-version: 21
       - run: mkdir -p ~/.android && cp test-signing.keystore ~/.android/debug.keystore
       - run: npm install
+      - run: rm -rf public/telechargement
       - run: npm run build
+        env:
+          VITE_BUILD: ${{ github.run_number }}
       - run: npx cap add android
       - run: npx cap sync android
       - name: Logo, icône et écran de démarrage
@@ -40,3 +45,14 @@ jobs:
         with:
           name: issouf-service-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publier l'APK sur le site
+        run: |
+          mkdir -p public/telechargement
+          cp android/app/build/outputs/apk/debug/app-debug.apk public/telechargement/issouf-service.apk
+          echo "{\"version\": $GITHUB_RUN_NUMBER}" > public/telechargement/version.json
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f public/telechargement
+          git commit -m "APK version $GITHUB_RUN_NUMBER"
+          git pull --rebase origin main
+          git push origin HEAD:main

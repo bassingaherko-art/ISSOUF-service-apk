@@ -7,7 +7,7 @@ import type { StartCall } from './Calls'
 
 export type Chat = { id: string; name: string; peerId?: string }
 type Attachment = { storage_path: string; file_name: string }
-type Msg = { id: string; sender_id: string; kind: string; body: string | null; created_at: string; message_attachments: Attachment[] }
+type Msg = { deleted_at: string | null; id: string; sender_id: string; kind: string; body: string | null; created_at: string; message_attachments: Attachment[] }
 
 function Ticks({ at, delivered, read }: { at: string; delivered: string | null; read: string | null }) {
   const sent = Date.parse(at)
@@ -25,6 +25,8 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
   const [recording, setRecording] = useState(false)
   const [draft, setDraft] = useState<{ file: File; kind: 'image' | 'document' | 'voice'; url: string } | null>(null)
   const [emojis, setEmojis] = useState(false)
+  const [isAgent, setIsAgent] = useState(false)
+  const [selected, setSelected] = useState('')
   const pending = useRef<{ body: string; uid: string } | null>(null)
   const recorder = useRef<MediaRecorder | null>(null)
   const cancelled = useRef(false)
@@ -32,15 +34,20 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
   const [receipt, setReceipt] = useState<{ last_delivered_at: string | null; last_read_at: string | null }>({ last_delivered_at: null, last_read_at: null })
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('messages').select('id,sender_id,kind,body,created_at,message_attachments(storage_path,file_name)')
-      .eq('conversation_id', chat.id).order('created_at', { ascending: false }).limit(100)
+    const { data: mine } = await supabase.from('conversation_members').select('cleared_at').eq('conversation_id', chat.id).eq('user_id', userId).maybeSingle()
+    const { data, error } = await supabase.from('messages').select('id,sender_id,kind,body,created_at,deleted_at,message_attachments(storage_path,file_name)')
+      .eq('conversation_id', chat.id).gt('created_at', mine?.cleared_at ?? '1970-01-01').order('created_at', { ascending: false }).limit(100)
     if (error) return setError(error.message)
     const list = (data as unknown as Msg[]).reverse()
     setMsgs(list)
     const fresh = await signedUrls('attachments', list.flatMap(m => m.message_attachments.map(a => a.storage_path)))
     // Conserve les liens déjà chargés pour ne pas couper un vocal en cours d'écoute
     setUrls(old => ({ ...fresh, ...old }))
-  }, [chat.id])
+  }, [chat.id, userId])
+
+  useEffect(() => {
+    supabase.from('profiles').select('role').eq('id', userId).single().then(({ data }) => setIsAgent(data?.role === 'agent'))
+  }, [userId])
 
   const loadReceipt = useCallback(async () => {
     const { data } = await supabase.from('conversation_members').select('last_delivered_at,last_read_at')
@@ -51,6 +58,7 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
   useEffect(() => {
     const ch = supabase.channel('chat-' + chat.id)
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${chat.id}` }, load)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${chat.id}` }, load)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'conversation_members', filter: `conversation_id=eq.${chat.id}` }, loadReceipt)
       .subscribe(status => { if (status === 'SUBSCRIBED') { load(); loadReceipt() } })
     load()
@@ -136,7 +144,16 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
     } catch { setError('Micro indisponible. Autorisez le micro pour l\'application.') }
   }
 
+  async function remove(id: string) {
+    if (!window.confirm('Supprimer ce message pour les deux personnes ? Action définitive.')) return
+    const { data: path, error } = await supabase.rpc('delete_message', { msg: id })
+    if (error) return setError(error.message)
+    if (path) await supabase.storage.from('attachments').remove([path as string])
+    setSelected(''); load()
+  }
+
   function content(m: Msg) {
+    if (m.deleted_at) return <i className="gone">🚫 Message supprimé</i>
     const a = m.message_attachments[0]
     if (!a) return m.body
     const url = urls[a.storage_path]
@@ -156,7 +173,7 @@ export default function ChatView({ chat, userId, onBack, onCall }: { chat: Chat;
         </>}
       </header>
       <main className="chat">
-        {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')}>{content(m)}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
+        {msgs.map(m => <div key={m.id} className={'bubble' + (m.sender_id === userId ? ' mine' : '')} onClick={() => isAgent && !m.deleted_at && setSelected(selected === m.id ? '' : m.id)}>{content(m)}{selected === m.id && !m.deleted_at && <button type="button" className="danger del" onClick={e => { e.stopPropagation(); remove(m.id) }}>Supprimer</button>}<small>{time(m.created_at)}{m.sender_id === userId && <Ticks at={m.created_at} delivered={receipt.last_delivered_at} read={receipt.last_read_at} />}</small></div>)}
         <div ref={end} />
       </main>
       {error && <p role="alert">{error}</p>}

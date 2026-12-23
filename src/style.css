@@ -103,3 +103,20 @@ main .auth { background: transparent; }
 .draft audio { width: 100%; }
 .draft div { display: flex; gap: 10px; }
 .draft div button { flex: 1; }
+
+.ico { position: relative; display: inline-flex; padding: 3px 14px; border-radius: 16px; }
+nav button.on { border-bottom-color: transparent; }
+nav button.on .ico { background: #d9fdd3; }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #1DAB61; color: #fff; font-size: .7rem; font-style: normal; font-weight: 700; }
+.ico .badge { position: absolute; top: -5px; right: -2px; }
+.conv { display: flex; align-items: center; border-bottom: 1px solid #eef0ee; }
+.conv .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 4px; text-align: left; }
+.conv .grow { display: flex; flex-direction: column; gap: 4px; }
+.line { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.line b, .last { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.last { color: #5b6468; font-size: .9rem; }
+.line small { color: #6b7780; } .line small.ok { color: #1DAB61; font-weight: 700; }
+.bin { padding: 8px; opacity: .55; }
+.gone { color: #888; }
+.bubble button.del { display: block; margin-top: 6px; padding: 6px 12px; }
+.install { display: block; text-align: center; padding: 12px; margin-bottom: 8px; border-radius: 12px; background: #0b3d91; color: #fff; font-weight: 600; text-decoration: none; }
