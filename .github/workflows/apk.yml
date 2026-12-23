@@ -26,8 +26,16 @@ jobs:
           find android/app/src/main/res -name splash.png -exec cp branding/splash.png {} \;
       - name: Autoriser le micro et la caméra
         run: sed -i 's#</manifest>#<uses-permission android:name="android.permission.RECORD_AUDIO" /><uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" /><uses-permission android:name="android.permission.CAMERA" /><uses-feature android:name="android.hardware.camera" android:required="false" /></manifest>#' android/app/src/main/AndroidManifest.xml
+      - name: Numéro de version croissant
+        run: sed -i -E "s/versionCode [0-9]+/versionCode $((1000 + GITHUB_RUN_NUMBER))/; s/versionName \"[^\"]*\"/versionName \"1.0.$GITHUB_RUN_NUMBER\"/" android/app/build.gradle
       - run: chmod +x gradlew && ./gradlew assembleDebug
         working-directory: android
+      - name: Signer avec la même clé à chaque version et vérifier
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          TOOLS=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $TOOLS/apksigner sign --ks test-signing.keystore --ks-pass pass:android --key-pass pass:android --ks-key-alias androiddebugkey $APK
+          $TOOLS/apksigner verify --print-certs $APK | grep -i 029d1721b06ad8a5281b748dddab3278f8184a673da89ac265910bbf7bc4c1ea
       - uses: actions/upload-artifact@v4
         with:
           name: issouf-service-apk
