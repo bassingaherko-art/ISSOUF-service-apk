@@ -1,0 +1,12 @@
+{
+  "project_info": { "project_number": "681837066449", "project_id": "issouf-service-d8375", "storage_bucket": "issouf-service-d8375.firebasestorage.app" },
+  "client": [
+    {
+      "client_info": { "mobilesdk_app_id": "1:681837066449:android:d36866880e36f8bb46edf0", "android_client_info": { "package_name": "bf.issoufservice.app" } },
+      "oauth_client": [],
+      "api_key": [ { "current_key": "AIzaSyDhBzn1S5wRrE31mg_dLOgCsNlJF_9lvBo" } ],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    }
+  ],
+  "configuration_version": "1"
+}

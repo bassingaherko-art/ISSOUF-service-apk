@@ -10,6 +10,7 @@ import Accueil, { AgentCard, useAgents, OpenChat } from './Home'
 import { useCalls, CallHistory, StartCall } from './Calls'
 import Avatar from './Avatar'
 import Icon from './Icon'
+import { startPush } from './push'
 import Conversations, { useConversations } from './Conversations'
 import { InstallLink, UpdateBanner } from './Install'
 import Wallpaper from './Wallpaper'
@@ -114,6 +115,7 @@ function useDelivery(userId: string) {
 
 function Home({ userId }: { userId: string }) {
   useDelivery(userId)
+  useEffect(() => { startPush() }, [userId])
   const [tab, setTab] = useState<'accueil' | 'messages' | 'agents' | 'statuts' | 'appels' | 'profil'>('accueil')
   const calls = useCalls(userId)
   const conversations = useConversations(userId)
