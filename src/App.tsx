@@ -1,5 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react'
-import { supabase } from './supabase'
+import { supabase, FUNCTIONS_KEY } from './supabase'
 
 type Profile = { id: string; full_name: string; role: 'client' | 'agent' | 'admin'; is_active: boolean }
 type Agent = { user_id: string; agent_number: string; is_available: boolean; profiles: { full_name: string }; platforms: { name: string } | null }
@@ -18,6 +18,16 @@ function toEmail(value: string): string | null {
   if (!/^\d{8,15}$/.test(d)) return null
   if (d.length === 8) d = '226' + d
   return d + PHONE_DOMAIN
+}
+
+async function signupPhone(phone: string, password: string, full_name: string): Promise<string | null> {
+  const { error } = await supabase.functions.invoke('signup-numero', {
+    body: { phone, password, full_name },
+    headers: { Authorization: 'Bearer ' + FUNCTIONS_KEY },
+  })
+  if (!error) return null
+  const detail = await (error as { context?: Response }).context?.json?.().catch(() => null)
+  return detail?.error ?? error.message
 }
 
 export default function App() {
@@ -47,6 +57,14 @@ function Auth() {
     const email = toEmail(login)
     if (!email) { setInfo('Saisissez un numéro (8 chiffres ou avec indicatif) ou un e-mail.'); return }
     setBusy(true); setInfo('')
+    if (signup && email.endsWith(PHONE_DOMAIN)) {
+      const failed = await signupPhone(email.split('@')[0], password, name)
+      if (failed) { setInfo('Erreur : ' + failed); setBusy(false); return }
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) setInfo('Erreur : ' + error.message)
+      setBusy(false)
+      return
+    }
     const { data, error } = signup
       ? await supabase.auth.signUp({ email, password, options: { data: { full_name: name.trim() } } })
       : await supabase.auth.signInWithPassword({ email, password })
